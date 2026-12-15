@@ -1,5 +1,9 @@
 # Changelog
 
+## `1.5.9`
+
+- Added check for platform-specific native addons before publishing.
+
 ## `1.0.2`
 
 * Fixed `npm version` being run when version is already deployed

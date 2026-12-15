@@ -432,6 +432,7 @@ var fs3 = __toESM(require("node:fs"));
 // src/utils.ts
 var utils_exports = {};
 __export(utils_exports, {
+  checkTarballForNativeBuilds: () => checkTarballForNativeBuilds,
   npmAddTag: () => npmAddTag,
   npmConfig: () => npmConfig,
   npmInstall: () => npmInstall,
@@ -1227,6 +1228,33 @@ async function npmPack(pkgSpec, registry, inDir) {
   const cmdOutput = await getExecOutput("npm", cmdArgs, { cwd: inDir });
   return cmdOutput.stdout.trim().split(/\s+/).pop();
 }
+async function checkTarballForNativeBuilds(filename, inDir) {
+  const listing = await getExecOutput("tar", ["-tzf", filename], { cwd: inDir, silent: true });
+  const entries = new Set(listing.stdout.split(/\r?\n/));
+  const nativeBuilds = [];
+  for (const entry of entries) {
+    if (!entry.endsWith(".node")) continue;
+    for (let dir = path4.posix.dirname(entry); dir !== "."; dir = path4.posix.dirname(dir)) {
+      const name = path4.posix.basename(dir);
+      if (name === "prebuilds" || name === "node_modules") break;
+      if (name !== "build") continue;
+      const binding = path4.posix.join(dir, "..", "binding.gyp");
+      if (entries.has(binding)) {
+        nativeBuilds.push(entry);
+        break;
+      }
+    }
+  }
+  if (nativeBuilds.length > 0) {
+    throw new Error(
+      [
+        `${filename} contains native build output.`,
+        ...nativeBuilds.map((entry) => `- ${entry}`),
+        "Exclude the listed files before packing, or set ALLOW_NATIVE_BUILDS=true to ship them intentionally."
+      ].join("\n")
+    );
+  }
+}
 async function npmPublish(context, options) {
   const registryPrefix = options.pkgSpec.startsWith("@") ? `${options.pkgSpec.split("/")[0]}:` : "";
   const cmdArgs = ["publish", "--tag", options.tag, `--${registryPrefix}registry=${options.registry}`];
@@ -1317,6 +1345,10 @@ async function publish_default(context, config, inDir) {
     await exec("npm", ["run", "prepublishOnly", "--if-present"], { cwd });
   }
   const tgzFile = await npmPack(packageJson.name, npmRegistry, inDir);
+  const allowNativeBuilds = context.env.ALLOW_NATIVE_BUILDS;
+  if (allowNativeBuilds !== "true" && allowNativeBuilds !== "1") {
+    await checkTarballForNativeBuilds(tgzFile, inDir);
+  }
   if (config.tarballDir != null) {
     fs4.mkdirSync(config.tarballDir, { recursive: true });
     fs4.cpSync(path5.join(cwd, tgzFile), path5.resolve(context.rootDir, config.tarballDir, tgzFile));
