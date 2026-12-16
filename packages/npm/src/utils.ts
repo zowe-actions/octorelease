@@ -61,6 +61,34 @@ export async function npmPack(pkgSpec: string, registry: string, inDir?: string)
     return cmdOutput.stdout.trim().split(/\s+/).pop() as string;
 }
 
+export async function checkTarballForNativeBuilds(filename: string, inDir?: string): Promise<void> {
+    const listing = await exec.getExecOutput("tar", ["-tzf", filename], { cwd: inDir, silent: true });
+    const entries = new Set(listing.stdout.split(/\r?\n/));
+    const nativeBuilds: string[] = [];
+    for (const entry of entries) {
+        if (!entry.endsWith(".node")) continue;
+        for (let dir = path.posix.dirname(entry); dir !== "."; dir = path.posix.dirname(dir)) {
+            const name = path.posix.basename(dir);
+            if (name === "prebuilds" || name === "node_modules") break;
+            if (name !== "build") continue;
+            const binding = path.posix.join(dir, "..", "binding.gyp");
+            if (entries.has(binding)) {
+                nativeBuilds.push(entry);
+                break;
+            }
+        }
+    }
+    if (nativeBuilds.length > 0) {
+        throw new Error(
+            [
+                `${filename} contains native build output.`,
+                ...nativeBuilds.map((entry) => `- ${entry}`),
+                "Exclude the listed files before packing, or set ALLOW_NATIVE_BUILDS=true to ship them intentionally.",
+            ].join("\n"),
+        );
+    }
+}
+
 export interface INpmPublishOptions {
     tag: string;
     pkgSpec: string;

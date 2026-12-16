@@ -37,6 +37,7 @@ Add this plugin to your [release configuration](https://github.com/zowe-actions/
 
 | Variable | Description |
 | -------- | ----------- |
+| `ALLOW_NATIVE_BUILDS` | Every tarball is checked for platform-specific native addons in node-gyp `build/` directories, including those in bundled dependencies. Set to `true` or `1` to ship these builds intentionally. Addons in `prebuilds/<platform>-<arch>/` pass by default. |
 | `NPM_TOKEN` | Access token of the NPM publisher. |
 | `NPM_USERNAME` | User name of the NPM publisher. |
 | `NPM_PASSWORD` | Password of the NPM publisher. |

@@ -38,6 +38,10 @@ export default async function (context: IContext, config: IPluginConfig, inDir?:
     }
 
     const tgzFile = await utils.npmPack(packageJson.name, npmRegistry, inDir);
+    const allowNativeBuilds = context.env.ALLOW_NATIVE_BUILDS;
+    if (allowNativeBuilds !== "true" && allowNativeBuilds !== "1") {
+        await utils.checkTarballForNativeBuilds(tgzFile, inDir);
+    }
     if (config.tarballDir != null) {
         fs.mkdirSync(config.tarballDir, { recursive: true });
         fs.cpSync(path.join(cwd, tgzFile), path.resolve(context.rootDir, config.tarballDir, tgzFile));
