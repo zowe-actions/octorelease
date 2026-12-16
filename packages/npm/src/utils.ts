@@ -54,7 +54,20 @@ export async function npmInstall(pkgSpec: string, registry: string, inDir?: stri
     await exec.exec("npm", ["install", pkgSpec, `--${registryPrefix}registry=${registry}`], { cwd: inDir });
 }
 
-export async function npmPack(pkgSpec: string, registry: string, inDir?: string): Promise<string> {
+/**
+ * Pack with the package manager that installed the project. In a pnpm workspace, `npm pack` cannot resolve
+ * dependencies of symlinked workspace packages, so `bundleDependencies` end up missing from the tarball.
+ */
+export function usePnpmToPack(rootDir: string): boolean {
+    return fs.existsSync(path.join(rootDir, "pnpm-lock.yaml"));
+}
+
+export async function npmPack(pkgSpec: string, registry: string, inDir?: string, usePnpm = false): Promise<string> {
+    if (usePnpm) {
+        const cmdOutput = await exec.getExecOutput("pnpm", ["pack"], { cwd: inDir });
+        // The last line of output is the tarball name, which may be an absolute path depending on the pnpm version
+        return path.basename(cmdOutput.stdout.trim().split(/\r?\n/).pop()?.trim() as string);
+    }
     const registryPrefix = pkgSpec.startsWith("@") ? `${pkgSpec.split("/")[0]}:` : "";
     const cmdArgs = ["pack", `--${registryPrefix}registry=${registry}`];
     const cmdOutput = await exec.getExecOutput("npm", cmdArgs, { cwd: inDir });

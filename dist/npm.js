@@ -440,6 +440,7 @@ __export(utils_exports, {
   npmPublish: () => npmPublish,
   npmVersion: () => npmVersion,
   npmView: () => npmView,
+  usePnpmToPack: () => usePnpmToPack,
   verifyConditions: () => verifyConditions
 });
 var fs2 = __toESM(require("node:fs"));
@@ -1222,7 +1223,14 @@ async function npmInstall(pkgSpec, registry, inDir) {
   const registryPrefix = pkgSpec.startsWith("@") ? `${pkgSpec.split("/")[0]}:` : "";
   await exec("npm", ["install", pkgSpec, `--${registryPrefix}registry=${registry}`], { cwd: inDir });
 }
-async function npmPack(pkgSpec, registry, inDir) {
+function usePnpmToPack(rootDir) {
+  return fs2.existsSync(path4.join(rootDir, "pnpm-lock.yaml"));
+}
+async function npmPack(pkgSpec, registry, inDir, usePnpm = false) {
+  if (usePnpm) {
+    const cmdOutput2 = await getExecOutput("pnpm", ["pack"], { cwd: inDir });
+    return path4.basename(cmdOutput2.stdout.trim().split(/\r?\n/).pop()?.trim());
+  }
   const registryPrefix = pkgSpec.startsWith("@") ? `${pkgSpec.split("/")[0]}:` : "";
   const cmdArgs = ["pack", `--${registryPrefix}registry=${registry}`];
   const cmdOutput = await getExecOutput("npm", cmdArgs, { cwd: inDir });
@@ -1344,7 +1352,7 @@ async function publish_default(context, config, inDir) {
   if (config.npmPublish !== false && !packageJson.private) {
     await exec("npm", ["run", "prepublishOnly", "--if-present"], { cwd });
   }
-  const tgzFile = await npmPack(packageJson.name, npmRegistry, inDir);
+  const tgzFile = await npmPack(packageJson.name, npmRegistry, inDir, usePnpmToPack(context.rootDir));
   const allowNativeBuilds = context.env.ALLOW_NATIVE_BUILDS;
   if (allowNativeBuilds !== "true" && allowNativeBuilds !== "1") {
     await checkTarballForNativeBuilds(tgzFile, inDir);

@@ -37,7 +37,7 @@ export default async function (context: IContext, config: IPluginConfig, inDir?:
         await exec.exec("npm", ["run", "prepublishOnly", "--if-present"], { cwd });
     }
 
-    const tgzFile = await utils.npmPack(packageJson.name, npmRegistry, inDir);
+    const tgzFile = await utils.npmPack(packageJson.name, npmRegistry, inDir, utils.usePnpmToPack(context.rootDir));
     const allowNativeBuilds = context.env.ALLOW_NATIVE_BUILDS;
     if (allowNativeBuilds !== "true" && allowNativeBuilds !== "1") {
         await utils.checkTarballForNativeBuilds(tgzFile, inDir);
