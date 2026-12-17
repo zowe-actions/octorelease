@@ -804,20 +804,26 @@ function getExecOutput(commandLine, args, options) {
 
 // src/utils.ts
 var import_core = require("./core");
+var packageNames = { ovsx: "ovsx", vsce: "@vscode/vsce" };
 var usePnpm;
 async function npxCmd(binName) {
   usePnpm ??= await import_core.utils.commandExists("pnpm");
-  return usePnpm ? `pnpm ${await import_core.utils.commandExists(binName) ? "exec" : "dlx"}` : "npx";
+  const hasLocalBin = fs2.existsSync(path4.join("node_modules", ".bin", binName));
+  if (hasLocalBin || await import_core.utils.commandExists(binName)) {
+    return `${usePnpm ? "pnpm exec" : "npx"} ${binName}`;
+  }
+  return `${usePnpm ? "pnpm dlx" : "npx"} ${packageNames[binName]}`;
 }
 async function ovsxInfo(extensionName) {
   try {
-    const cmdOutput = await getExecOutput(await npxCmd("ovsx"), ["ovsx", "get", extensionName, "--metadata"]);
+    const cmdOutput = await getExecOutput(await npxCmd("ovsx"), ["get", extensionName, "--metadata"]);
     return JSON.parse(cmdOutput.stdout);
   } catch {
   }
 }
 async function ovsxPublish(context, vsixPath) {
-  const cmdArgs = ["ovsx", "publish"];
+  const command = await npxCmd("ovsx");
+  const cmdArgs = ["publish"];
   if (vsixPath != null) {
     cmdArgs.push("--packagePath", vsixPath);
   } else if (fs2.existsSync(path4.join(context.rootDir, "yarn.lock"))) {
@@ -826,20 +832,20 @@ async function ovsxPublish(context, vsixPath) {
   if (context.version.prerelease != null) {
     cmdArgs.push("--pre-release");
   }
-  const npx = await npxCmd("ovsx");
-  await import_core.utils.dryRunTask(context, `${npx} ${cmdArgs.join(" ")}`, async () => {
-    await exec(npx, cmdArgs);
+  await import_core.utils.dryRunTask(context, `${command} ${cmdArgs.join(" ")}`, async () => {
+    await exec(command, cmdArgs);
   });
 }
 async function vsceInfo(extensionName) {
   try {
-    const cmdOutput = await getExecOutput(await npxCmd("vsce"), ["vsce", "show", extensionName, "--json"]);
+    const cmdOutput = await getExecOutput(await npxCmd("vsce"), ["show", extensionName, "--json"]);
     return JSON.parse(cmdOutput.stdout);
   } catch {
   }
 }
 async function vscePackage(context) {
-  const cmdArgs = ["vsce", "package"];
+  const command = await npxCmd("vsce");
+  const cmdArgs = ["package"];
   if (fs2.existsSync(path4.join(context.rootDir, "yarn.lock"))) {
     cmdArgs.push("--yarn");
   }
@@ -849,11 +855,12 @@ async function vscePackage(context) {
   if (usePnpm) {
     cmdArgs.push("--no-dependencies");
   }
-  const cmdOutput = await getExecOutput(await npxCmd("vsce"), cmdArgs);
+  const cmdOutput = await getExecOutput(command, cmdArgs);
   return cmdOutput.stdout.trim().match(/Packaged: (.*\.vsix)/)?.[1];
 }
 async function vscePublish(context, vsixPath) {
-  const cmdArgs = ["vsce", "publish"];
+  const command = await npxCmd("vsce");
+  const cmdArgs = ["publish"];
   if (vsixPath != null) {
     cmdArgs.push("--packagePath", vsixPath);
   } else if (fs2.existsSync(path4.join(context.rootDir, "yarn.lock"))) {
@@ -862,13 +869,12 @@ async function vscePublish(context, vsixPath) {
   if (context.version.prerelease != null) {
     cmdArgs.push("--pre-release");
   }
-  const npx = await npxCmd("vsce");
-  await import_core.utils.dryRunTask(context, `${npx} ${cmdArgs.join(" ")}`, async () => {
-    await exec(npx, cmdArgs);
+  await import_core.utils.dryRunTask(context, `${command} ${cmdArgs.join(" ")}`, async () => {
+    await exec(command, cmdArgs);
   });
 }
 async function verifyToken(tool, publisher) {
-  await exec(await npxCmd(tool), [tool, "verify-pat", publisher]);
+  await exec(await npxCmd(tool), ["verify-pat", publisher]);
 }
 
 // src/init.ts
