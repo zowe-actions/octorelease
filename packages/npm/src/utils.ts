@@ -55,10 +55,15 @@ export async function npmInstall(pkgSpec: string, registry: string, inDir?: stri
 }
 
 export async function npmPack(pkgSpec: string, registry: string, inDir?: string): Promise<string> {
+    // Prefer pnpm when available because `npm pack` can omit bundled dependencies in workspaces
+    const command = (await utils.commandExists("pnpm")) ? "pnpm" : "npm";
     const registryPrefix = pkgSpec.startsWith("@") ? `${pkgSpec.split("/")[0]}:` : "";
-    const cmdArgs = ["pack", `--${registryPrefix}registry=${registry}`];
-    const cmdOutput = await exec.getExecOutput("npm", cmdArgs, { cwd: inDir });
-    return cmdOutput.stdout.trim().split(/\s+/).pop() as string;
+    // pnpm pack requires --config.registry instead of --registry.
+    const configPrefix = command === "pnpm" ? "config." : "";
+    const cmdArgs = ["pack", `--${configPrefix}${registryPrefix}registry=${registry}`];
+    const cmdOutput = await exec.getExecOutput(command, cmdArgs, { cwd: inDir });
+    // The last line may be an absolute path when packing with pnpm.
+    return path.basename(cmdOutput.stdout.trim().split("\n").pop()!);
 }
 
 export async function checkTarballForNativeBuilds(filename: string, inDir?: string): Promise<void> {

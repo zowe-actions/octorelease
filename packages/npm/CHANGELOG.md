@@ -1,6 +1,10 @@
 # Changelog
 
-## `1.5.9`
+## `1.6.1`
+
+- Fixed `bundleDependencies` missing from the tarball in pnpm workspaces by using `pnpm pack` when pnpm is available.
+
+## `1.6.0`
 
 - Added check for platform-specific native addons before publishing.
 

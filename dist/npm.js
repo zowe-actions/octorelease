@@ -1223,10 +1223,12 @@ async function npmInstall(pkgSpec, registry, inDir) {
   await exec("npm", ["install", pkgSpec, `--${registryPrefix}registry=${registry}`], { cwd: inDir });
 }
 async function npmPack(pkgSpec, registry, inDir) {
+  const command = await import_core.utils.commandExists("pnpm") ? "pnpm" : "npm";
   const registryPrefix = pkgSpec.startsWith("@") ? `${pkgSpec.split("/")[0]}:` : "";
-  const cmdArgs = ["pack", `--${registryPrefix}registry=${registry}`];
-  const cmdOutput = await getExecOutput("npm", cmdArgs, { cwd: inDir });
-  return cmdOutput.stdout.trim().split(/\s+/).pop();
+  const configPrefix = command === "pnpm" ? "config." : "";
+  const cmdArgs = ["pack", `--${configPrefix}${registryPrefix}registry=${registry}`];
+  const cmdOutput = await getExecOutput(command, cmdArgs, { cwd: inDir });
+  return path4.basename(cmdOutput.stdout.trim().split("\n").pop());
 }
 async function checkTarballForNativeBuilds(filename, inDir) {
   const listing = await getExecOutput("tar", ["-tzf", filename], { cwd: inDir, silent: true });
