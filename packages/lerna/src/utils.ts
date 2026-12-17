@@ -15,17 +15,17 @@
  */
 
 import * as fs from "node:fs";
+import * as path from "node:path";
 import * as exec from "@actions/exec";
 import { utils } from "@octorelease/core";
-import findUp from "find-up";
 
 let usePnpm: boolean | undefined;
 async function npxCmd(binName: "lerna"): Promise<string> {
     usePnpm ??= await utils.commandExists("pnpm");
     if (!usePnpm) return `npx ${binName}`;
-    // Workspace binaries may be available to pnpm exec even when absent from PATH.
-    const localBin = await findUp(`node_modules/.bin/${binName}`);
-    if (localBin || (await utils.commandExists(binName))) {
+    // Binaries installed in the current project are available to pnpm exec even when absent from PATH.
+    const hasLocalBin = fs.existsSync(path.join("node_modules", ".bin", binName));
+    if (hasLocalBin || (await utils.commandExists(binName))) {
         return `pnpm exec ${binName}`;
     }
     return `pnpm dlx ${binName}`;

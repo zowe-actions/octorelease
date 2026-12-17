@@ -18,15 +18,14 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as exec from "@actions/exec";
 import { type IContext, utils } from "@octorelease/core";
-import findUp from "find-up";
 
 const packageNames = { ovsx: "ovsx", vsce: "@vscode/vsce" };
 let usePnpm: boolean | undefined;
 async function npxCmd(binName: "ovsx" | "vsce"): Promise<string> {
     usePnpm ??= await utils.commandExists("pnpm");
-    // Workspace binaries may be available to pnpm exec even when absent from PATH.
-    const localBin = await findUp(`node_modules/.bin/${binName}`);
-    if (localBin || (await utils.commandExists(binName))) {
+    // Binaries installed in the current project are available to npx and pnpm exec even when absent from PATH.
+    const hasLocalBin = fs.existsSync(path.join("node_modules", ".bin", binName));
+    if (hasLocalBin || (await utils.commandExists(binName))) {
         return `${usePnpm ? "pnpm exec" : "npx"} ${binName}`;
     }
     return `${usePnpm ? "pnpm dlx" : "npx"} ${packageNames[binName]}`;
