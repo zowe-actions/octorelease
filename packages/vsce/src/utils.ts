@@ -18,17 +18,23 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as exec from "@actions/exec";
 import { type IContext, utils } from "@octorelease/core";
+import findUp from "find-up";
 
+const packageNames = { ovsx: "ovsx", vsce: "@vscode/vsce" };
 let usePnpm: boolean | undefined;
 async function npxCmd(binName: "ovsx" | "vsce"): Promise<string> {
     usePnpm ??= await utils.commandExists("pnpm");
-    // pnpm doesn't have a direct npx equivalent so dlx always downloads and exec never does
-    return usePnpm ? `pnpm ${(await utils.commandExists(binName)) ? "exec" : "dlx"}` : "npx";
+    // Workspace binaries may be available to pnpm exec even when absent from PATH.
+    const localBin = await findUp(`node_modules/.bin/${binName}`);
+    if (localBin || (await utils.commandExists(binName))) {
+        return `${usePnpm ? "pnpm exec" : "npx"} ${binName}`;
+    }
+    return `${usePnpm ? "pnpm dlx" : "npx"} ${packageNames[binName]}`;
 }
 
 export async function ovsxInfo(extensionName: string): Promise<Record<string, any> | undefined> {
     try {
-        const cmdOutput = await exec.getExecOutput(await npxCmd("ovsx"), ["ovsx", "get", extensionName, "--metadata"]);
+        const cmdOutput = await exec.getExecOutput(await npxCmd("ovsx"), ["get", extensionName, "--metadata"]);
         return JSON.parse(cmdOutput.stdout);
     } catch {
         /* Do nothing */
@@ -36,7 +42,8 @@ export async function ovsxInfo(extensionName: string): Promise<Record<string, an
 }
 
 export async function ovsxPublish(context: IContext, vsixPath?: string): Promise<void> {
-    const cmdArgs = ["ovsx", "publish"];
+    const command = await npxCmd("ovsx");
+    const cmdArgs = ["publish"];
     if (vsixPath != null) {
         cmdArgs.push("--packagePath", vsixPath);
     } else if (fs.existsSync(path.join(context.rootDir, "yarn.lock"))) {
@@ -45,15 +52,14 @@ export async function ovsxPublish(context: IContext, vsixPath?: string): Promise
     if (context.version.prerelease != null) {
         cmdArgs.push("--pre-release");
     }
-    const npx = await npxCmd("ovsx");
-    await utils.dryRunTask(context, `${npx} ${cmdArgs.join(" ")}`, async () => {
-        await exec.exec(npx, cmdArgs);
+    await utils.dryRunTask(context, `${command} ${cmdArgs.join(" ")}`, async () => {
+        await exec.exec(command, cmdArgs);
     });
 }
 
 export async function vsceInfo(extensionName: string): Promise<Record<string, any> | undefined> {
     try {
-        const cmdOutput = await exec.getExecOutput(await npxCmd("vsce"), ["vsce", "show", extensionName, "--json"]);
+        const cmdOutput = await exec.getExecOutput(await npxCmd("vsce"), ["show", extensionName, "--json"]);
         return JSON.parse(cmdOutput.stdout);
     } catch {
         /* Do nothing */
@@ -61,7 +67,8 @@ export async function vsceInfo(extensionName: string): Promise<Record<string, an
 }
 
 export async function vscePackage(context: IContext): Promise<string> {
-    const cmdArgs = ["vsce", "package"];
+    const command = await npxCmd("vsce");
+    const cmdArgs = ["package"];
     if (fs.existsSync(path.join(context.rootDir, "yarn.lock"))) {
         cmdArgs.push("--yarn");
     }
@@ -79,12 +86,13 @@ export async function vscePackage(context: IContext): Promise<string> {
          */
         cmdArgs.push("--no-dependencies");
     }
-    const cmdOutput = await exec.getExecOutput(await npxCmd("vsce"), cmdArgs);
+    const cmdOutput = await exec.getExecOutput(command, cmdArgs);
     return cmdOutput.stdout.trim().match(/Packaged: (.*\.vsix)/)?.[1] as string;
 }
 
 export async function vscePublish(context: IContext, vsixPath?: string): Promise<void> {
-    const cmdArgs = ["vsce", "publish"];
+    const command = await npxCmd("vsce");
+    const cmdArgs = ["publish"];
     if (vsixPath != null) {
         cmdArgs.push("--packagePath", vsixPath);
     } else if (fs.existsSync(path.join(context.rootDir, "yarn.lock"))) {
@@ -93,12 +101,11 @@ export async function vscePublish(context: IContext, vsixPath?: string): Promise
     if (context.version.prerelease != null) {
         cmdArgs.push("--pre-release");
     }
-    const npx = await npxCmd("vsce");
-    await utils.dryRunTask(context, `${npx} ${cmdArgs.join(" ")}`, async () => {
-        await exec.exec(npx, cmdArgs);
+    await utils.dryRunTask(context, `${command} ${cmdArgs.join(" ")}`, async () => {
+        await exec.exec(command, cmdArgs);
     });
 }
 
 export async function verifyToken(tool: "ovsx" | "vsce", publisher: string): Promise<void> {
-    await exec.exec(await npxCmd(tool), [tool, "verify-pat", publisher]);
+    await exec.exec(await npxCmd(tool), ["verify-pat", publisher]);
 }

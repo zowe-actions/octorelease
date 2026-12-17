@@ -34,6 +34,321 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
+// ../../node_modules/yocto-queue/index.js
+var require_yocto_queue = __commonJS({
+  "../../node_modules/yocto-queue/index.js"(exports2, module2) {
+    var Node = class {
+      /// value;
+      /// next;
+      constructor(value) {
+        this.value = value;
+        this.next = void 0;
+      }
+    };
+    var Queue = class {
+      // TODO: Use private class fields when targeting Node.js 12.
+      // #_head;
+      // #_tail;
+      // #_size;
+      constructor() {
+        this.clear();
+      }
+      enqueue(value) {
+        const node = new Node(value);
+        if (this._head) {
+          this._tail.next = node;
+          this._tail = node;
+        } else {
+          this._head = node;
+          this._tail = node;
+        }
+        this._size++;
+      }
+      dequeue() {
+        const current = this._head;
+        if (!current) {
+          return;
+        }
+        this._head = this._head.next;
+        this._size--;
+        return current.value;
+      }
+      clear() {
+        this._head = void 0;
+        this._tail = void 0;
+        this._size = 0;
+      }
+      get size() {
+        return this._size;
+      }
+      *[Symbol.iterator]() {
+        let current = this._head;
+        while (current) {
+          yield current.value;
+          current = current.next;
+        }
+      }
+    };
+    module2.exports = Queue;
+  }
+});
+
+// ../../node_modules/p-limit/index.js
+var require_p_limit = __commonJS({
+  "../../node_modules/p-limit/index.js"(exports2, module2) {
+    "use strict";
+    var Queue = require_yocto_queue();
+    var pLimit = (concurrency) => {
+      if (!((Number.isInteger(concurrency) || concurrency === Infinity) && concurrency > 0)) {
+        throw new TypeError("Expected `concurrency` to be a number from 1 and up");
+      }
+      const queue = new Queue();
+      let activeCount = 0;
+      const next = () => {
+        activeCount--;
+        if (queue.size > 0) {
+          queue.dequeue()();
+        }
+      };
+      const run = async (fn, resolve2, ...args) => {
+        activeCount++;
+        const result = (async () => fn(...args))();
+        resolve2(result);
+        try {
+          await result;
+        } catch {
+        }
+        next();
+      };
+      const enqueue = (fn, resolve2, ...args) => {
+        queue.enqueue(run.bind(null, fn, resolve2, ...args));
+        (async () => {
+          await Promise.resolve();
+          if (activeCount < concurrency && queue.size > 0) {
+            queue.dequeue()();
+          }
+        })();
+      };
+      const generator = (fn, ...args) => new Promise((resolve2) => {
+        enqueue(fn, resolve2, ...args);
+      });
+      Object.defineProperties(generator, {
+        activeCount: {
+          get: () => activeCount
+        },
+        pendingCount: {
+          get: () => queue.size
+        },
+        clearQueue: {
+          value: () => {
+            queue.clear();
+          }
+        }
+      });
+      return generator;
+    };
+    module2.exports = pLimit;
+  }
+});
+
+// ../../node_modules/p-locate/index.js
+var require_p_locate = __commonJS({
+  "../../node_modules/p-locate/index.js"(exports2, module2) {
+    "use strict";
+    var pLimit = require_p_limit();
+    var EndError = class extends Error {
+      constructor(value) {
+        super();
+        this.value = value;
+      }
+    };
+    var testElement = async (element, tester) => tester(await element);
+    var finder = async (element) => {
+      const values = await Promise.all(element);
+      if (values[1] === true) {
+        throw new EndError(values[0]);
+      }
+      return false;
+    };
+    var pLocate = async (iterable, tester, options) => {
+      options = {
+        concurrency: Infinity,
+        preserveOrder: true,
+        ...options
+      };
+      const limit = pLimit(options.concurrency);
+      const items = [...iterable].map((element) => [element, limit(testElement, element, tester)]);
+      const checkLimit = pLimit(options.preserveOrder ? 1 : Infinity);
+      try {
+        await Promise.all(items.map((element) => checkLimit(finder, element)));
+      } catch (error) {
+        if (error instanceof EndError) {
+          return error.value;
+        }
+        throw error;
+      }
+    };
+    module2.exports = pLocate;
+  }
+});
+
+// ../../node_modules/locate-path/index.js
+var require_locate_path = __commonJS({
+  "../../node_modules/locate-path/index.js"(exports2, module2) {
+    "use strict";
+    var path11 = require("path");
+    var fs6 = require("fs");
+    var { promisify } = require("util");
+    var pLocate = require_p_locate();
+    var fsStat = promisify(fs6.stat);
+    var fsLStat = promisify(fs6.lstat);
+    var typeMappings = {
+      directory: "isDirectory",
+      file: "isFile"
+    };
+    function checkType({ type }) {
+      if (type in typeMappings) {
+        return;
+      }
+      throw new Error(`Invalid type specified: ${type}`);
+    }
+    var matchType = (type, stat2) => type === void 0 || stat2[typeMappings[type]]();
+    module2.exports = async (paths, options) => {
+      options = {
+        cwd: process.cwd(),
+        type: "file",
+        allowSymlinks: true,
+        ...options
+      };
+      checkType(options);
+      const statFn = options.allowSymlinks ? fsStat : fsLStat;
+      return pLocate(paths, async (path_) => {
+        try {
+          const stat2 = await statFn(path11.resolve(options.cwd, path_));
+          return matchType(options.type, stat2);
+        } catch {
+          return false;
+        }
+      }, options);
+    };
+    module2.exports.sync = (paths, options) => {
+      options = {
+        cwd: process.cwd(),
+        allowSymlinks: true,
+        type: "file",
+        ...options
+      };
+      checkType(options);
+      const statFn = options.allowSymlinks ? fs6.statSync : fs6.lstatSync;
+      for (const path_ of paths) {
+        try {
+          const stat2 = statFn(path11.resolve(options.cwd, path_));
+          if (matchType(options.type, stat2)) {
+            return path_;
+          }
+        } catch {
+        }
+      }
+    };
+  }
+});
+
+// ../../node_modules/path-exists/index.js
+var require_path_exists = __commonJS({
+  "../../node_modules/path-exists/index.js"(exports2, module2) {
+    "use strict";
+    var fs6 = require("fs");
+    var { promisify } = require("util");
+    var pAccess = promisify(fs6.access);
+    module2.exports = async (path11) => {
+      try {
+        await pAccess(path11);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    };
+    module2.exports.sync = (path11) => {
+      try {
+        fs6.accessSync(path11);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    };
+  }
+});
+
+// ../../node_modules/find-up/index.js
+var require_find_up = __commonJS({
+  "../../node_modules/find-up/index.js"(exports2, module2) {
+    "use strict";
+    var path11 = require("path");
+    var locatePath = require_locate_path();
+    var pathExists = require_path_exists();
+    var stop = /* @__PURE__ */ Symbol("findUp.stop");
+    module2.exports = async (name, options = {}) => {
+      let directory = path11.resolve(options.cwd || "");
+      const { root } = path11.parse(directory);
+      const paths = [].concat(name);
+      const runMatcher = async (locateOptions) => {
+        if (typeof name !== "function") {
+          return locatePath(paths, locateOptions);
+        }
+        const foundPath = await name(locateOptions.cwd);
+        if (typeof foundPath === "string") {
+          return locatePath([foundPath], locateOptions);
+        }
+        return foundPath;
+      };
+      while (true) {
+        const foundPath = await runMatcher({ ...options, cwd: directory });
+        if (foundPath === stop) {
+          return;
+        }
+        if (foundPath) {
+          return path11.resolve(directory, foundPath);
+        }
+        if (directory === root) {
+          return;
+        }
+        directory = path11.dirname(directory);
+      }
+    };
+    module2.exports.sync = (name, options = {}) => {
+      let directory = path11.resolve(options.cwd || "");
+      const { root } = path11.parse(directory);
+      const paths = [].concat(name);
+      const runMatcher = (locateOptions) => {
+        if (typeof name !== "function") {
+          return locatePath.sync(paths, locateOptions);
+        }
+        const foundPath = name(locateOptions.cwd);
+        if (typeof foundPath === "string") {
+          return locatePath.sync([foundPath], locateOptions);
+        }
+        return foundPath;
+      };
+      while (true) {
+        const foundPath = runMatcher({ ...options, cwd: directory });
+        if (foundPath === stop) {
+          return;
+        }
+        if (foundPath) {
+          return path11.resolve(directory, foundPath);
+        }
+        if (directory === root) {
+          return;
+        }
+        directory = path11.dirname(directory);
+      }
+    };
+    module2.exports.exists = pathExists;
+    module2.exports.sync.exists = pathExists.sync;
+    module2.exports.stop = stop;
+  }
+});
+
 // ../../node_modules/tunnel/lib/tunnel.js
 var require_tunnel = __commonJS({
   "../../node_modules/tunnel/lib/tunnel.js"(exports2) {
@@ -19148,321 +19463,6 @@ var require_undici = __commonJS({
   }
 });
 
-// ../../node_modules/yocto-queue/index.js
-var require_yocto_queue = __commonJS({
-  "../../node_modules/yocto-queue/index.js"(exports2, module2) {
-    var Node = class {
-      /// value;
-      /// next;
-      constructor(value) {
-        this.value = value;
-        this.next = void 0;
-      }
-    };
-    var Queue = class {
-      // TODO: Use private class fields when targeting Node.js 12.
-      // #_head;
-      // #_tail;
-      // #_size;
-      constructor() {
-        this.clear();
-      }
-      enqueue(value) {
-        const node = new Node(value);
-        if (this._head) {
-          this._tail.next = node;
-          this._tail = node;
-        } else {
-          this._head = node;
-          this._tail = node;
-        }
-        this._size++;
-      }
-      dequeue() {
-        const current = this._head;
-        if (!current) {
-          return;
-        }
-        this._head = this._head.next;
-        this._size--;
-        return current.value;
-      }
-      clear() {
-        this._head = void 0;
-        this._tail = void 0;
-        this._size = 0;
-      }
-      get size() {
-        return this._size;
-      }
-      *[Symbol.iterator]() {
-        let current = this._head;
-        while (current) {
-          yield current.value;
-          current = current.next;
-        }
-      }
-    };
-    module2.exports = Queue;
-  }
-});
-
-// ../../node_modules/p-limit/index.js
-var require_p_limit = __commonJS({
-  "../../node_modules/p-limit/index.js"(exports2, module2) {
-    "use strict";
-    var Queue = require_yocto_queue();
-    var pLimit = (concurrency) => {
-      if (!((Number.isInteger(concurrency) || concurrency === Infinity) && concurrency > 0)) {
-        throw new TypeError("Expected `concurrency` to be a number from 1 and up");
-      }
-      const queue = new Queue();
-      let activeCount = 0;
-      const next = () => {
-        activeCount--;
-        if (queue.size > 0) {
-          queue.dequeue()();
-        }
-      };
-      const run = async (fn, resolve2, ...args) => {
-        activeCount++;
-        const result = (async () => fn(...args))();
-        resolve2(result);
-        try {
-          await result;
-        } catch {
-        }
-        next();
-      };
-      const enqueue = (fn, resolve2, ...args) => {
-        queue.enqueue(run.bind(null, fn, resolve2, ...args));
-        (async () => {
-          await Promise.resolve();
-          if (activeCount < concurrency && queue.size > 0) {
-            queue.dequeue()();
-          }
-        })();
-      };
-      const generator = (fn, ...args) => new Promise((resolve2) => {
-        enqueue(fn, resolve2, ...args);
-      });
-      Object.defineProperties(generator, {
-        activeCount: {
-          get: () => activeCount
-        },
-        pendingCount: {
-          get: () => queue.size
-        },
-        clearQueue: {
-          value: () => {
-            queue.clear();
-          }
-        }
-      });
-      return generator;
-    };
-    module2.exports = pLimit;
-  }
-});
-
-// ../../node_modules/p-locate/index.js
-var require_p_locate = __commonJS({
-  "../../node_modules/p-locate/index.js"(exports2, module2) {
-    "use strict";
-    var pLimit = require_p_limit();
-    var EndError = class extends Error {
-      constructor(value) {
-        super();
-        this.value = value;
-      }
-    };
-    var testElement = async (element, tester) => tester(await element);
-    var finder = async (element) => {
-      const values = await Promise.all(element);
-      if (values[1] === true) {
-        throw new EndError(values[0]);
-      }
-      return false;
-    };
-    var pLocate = async (iterable, tester, options) => {
-      options = {
-        concurrency: Infinity,
-        preserveOrder: true,
-        ...options
-      };
-      const limit = pLimit(options.concurrency);
-      const items = [...iterable].map((element) => [element, limit(testElement, element, tester)]);
-      const checkLimit = pLimit(options.preserveOrder ? 1 : Infinity);
-      try {
-        await Promise.all(items.map((element) => checkLimit(finder, element)));
-      } catch (error) {
-        if (error instanceof EndError) {
-          return error.value;
-        }
-        throw error;
-      }
-    };
-    module2.exports = pLocate;
-  }
-});
-
-// ../../node_modules/locate-path/index.js
-var require_locate_path = __commonJS({
-  "../../node_modules/locate-path/index.js"(exports2, module2) {
-    "use strict";
-    var path11 = require("path");
-    var fs6 = require("fs");
-    var { promisify } = require("util");
-    var pLocate = require_p_locate();
-    var fsStat = promisify(fs6.stat);
-    var fsLStat = promisify(fs6.lstat);
-    var typeMappings = {
-      directory: "isDirectory",
-      file: "isFile"
-    };
-    function checkType({ type }) {
-      if (type in typeMappings) {
-        return;
-      }
-      throw new Error(`Invalid type specified: ${type}`);
-    }
-    var matchType = (type, stat2) => type === void 0 || stat2[typeMappings[type]]();
-    module2.exports = async (paths, options) => {
-      options = {
-        cwd: process.cwd(),
-        type: "file",
-        allowSymlinks: true,
-        ...options
-      };
-      checkType(options);
-      const statFn = options.allowSymlinks ? fsStat : fsLStat;
-      return pLocate(paths, async (path_) => {
-        try {
-          const stat2 = await statFn(path11.resolve(options.cwd, path_));
-          return matchType(options.type, stat2);
-        } catch {
-          return false;
-        }
-      }, options);
-    };
-    module2.exports.sync = (paths, options) => {
-      options = {
-        cwd: process.cwd(),
-        allowSymlinks: true,
-        type: "file",
-        ...options
-      };
-      checkType(options);
-      const statFn = options.allowSymlinks ? fs6.statSync : fs6.lstatSync;
-      for (const path_ of paths) {
-        try {
-          const stat2 = statFn(path11.resolve(options.cwd, path_));
-          if (matchType(options.type, stat2)) {
-            return path_;
-          }
-        } catch {
-        }
-      }
-    };
-  }
-});
-
-// ../../node_modules/path-exists/index.js
-var require_path_exists = __commonJS({
-  "../../node_modules/path-exists/index.js"(exports2, module2) {
-    "use strict";
-    var fs6 = require("fs");
-    var { promisify } = require("util");
-    var pAccess = promisify(fs6.access);
-    module2.exports = async (path11) => {
-      try {
-        await pAccess(path11);
-        return true;
-      } catch (_) {
-        return false;
-      }
-    };
-    module2.exports.sync = (path11) => {
-      try {
-        fs6.accessSync(path11);
-        return true;
-      } catch (_) {
-        return false;
-      }
-    };
-  }
-});
-
-// ../../node_modules/find-up/index.js
-var require_find_up = __commonJS({
-  "../../node_modules/find-up/index.js"(exports2, module2) {
-    "use strict";
-    var path11 = require("path");
-    var locatePath = require_locate_path();
-    var pathExists = require_path_exists();
-    var stop = /* @__PURE__ */ Symbol("findUp.stop");
-    module2.exports = async (name, options = {}) => {
-      let directory = path11.resolve(options.cwd || "");
-      const { root } = path11.parse(directory);
-      const paths = [].concat(name);
-      const runMatcher = async (locateOptions) => {
-        if (typeof name !== "function") {
-          return locatePath(paths, locateOptions);
-        }
-        const foundPath = await name(locateOptions.cwd);
-        if (typeof foundPath === "string") {
-          return locatePath([foundPath], locateOptions);
-        }
-        return foundPath;
-      };
-      while (true) {
-        const foundPath = await runMatcher({ ...options, cwd: directory });
-        if (foundPath === stop) {
-          return;
-        }
-        if (foundPath) {
-          return path11.resolve(directory, foundPath);
-        }
-        if (directory === root) {
-          return;
-        }
-        directory = path11.dirname(directory);
-      }
-    };
-    module2.exports.sync = (name, options = {}) => {
-      let directory = path11.resolve(options.cwd || "");
-      const { root } = path11.parse(directory);
-      const paths = [].concat(name);
-      const runMatcher = (locateOptions) => {
-        if (typeof name !== "function") {
-          return locatePath.sync(paths, locateOptions);
-        }
-        const foundPath = name(locateOptions.cwd);
-        if (typeof foundPath === "string") {
-          return locatePath.sync([foundPath], locateOptions);
-        }
-        return foundPath;
-      };
-      while (true) {
-        const foundPath = runMatcher({ ...options, cwd: directory });
-        if (foundPath === stop) {
-          return;
-        }
-        if (foundPath) {
-          return path11.resolve(directory, foundPath);
-        }
-        if (directory === root) {
-          return;
-        }
-        directory = path11.dirname(directory);
-      }
-    };
-    module2.exports.exists = pathExists;
-    module2.exports.sync.exists = pathExists.sync;
-    module2.exports.stop = stop;
-  }
-});
-
 // src/index.ts
 var index_exports = {};
 __export(index_exports, {
@@ -20245,29 +20245,29 @@ function getExecOutput(commandLine, args, options) {
 
 // src/utils.ts
 var import_core = require("./core");
+var import_find_up = __toESM(require_find_up());
 var usePnpm;
 async function npxCmd(binName) {
   usePnpm ??= await import_core.utils.commandExists("pnpm");
-  return usePnpm ? `pnpm ${await import_core.utils.commandExists(binName) ? "exec" : "dlx"}` : "npx";
+  if (!usePnpm) return `npx ${binName}`;
+  const localBin = await (0, import_find_up.default)(`node_modules/.bin/${binName}`);
+  if (localBin || await import_core.utils.commandExists(binName)) {
+    return `pnpm exec ${binName}`;
+  }
+  return `pnpm dlx ${binName}`;
 }
 async function getLernaMajorVersion() {
-  const cmdOutput = await getExecOutput(await npxCmd("lerna"), ["lerna", "--version"]);
+  const cmdOutput = await getExecOutput(await npxCmd("lerna"), ["--version"]);
   return parseInt(cmdOutput.stdout.split(".", 1)[0]);
 }
 async function lernaList(onlyChanged) {
-  const cmdArgs = ["lerna"];
-  if (onlyChanged) {
-    cmdArgs.push("changed", "--include-merged-tags");
-  } else {
-    cmdArgs.push("list");
-  }
+  const cmdArgs = onlyChanged ? ["changed", "--include-merged-tags"] : ["list"];
   cmdArgs.push("--all", "--json", "--toposort");
-  const cmdOutput = await getExecOutput("npx", cmdArgs, { ignoreReturnCode: onlyChanged });
+  const cmdOutput = await getExecOutput(await npxCmd("lerna"), cmdArgs, { ignoreReturnCode: onlyChanged });
   return cmdOutput.exitCode === 0 ? JSON.parse(cmdOutput.stdout) : [];
 }
 async function lernaVersion(newVersion) {
   await exec(await npxCmd("lerna"), [
-    "lerna",
     "version",
     newVersion,
     "--exact",
@@ -23348,7 +23348,7 @@ function create(patterns, options) {
 
 // src/version.ts
 var import_npm4 = require("./npm");
-var import_find_up = __toESM(require_find_up());
+var import_find_up2 = __toESM(require_find_up());
 async function version_default(context, config) {
   if (context.version.old === context.version.new) {
     context.logger.info("Version in lerna.json is already up to date");
@@ -23382,7 +23382,7 @@ async function version_default(context, config) {
     fs5.writeFileSync("package.json", JSON.stringify(pkgJson, null, 2) + "\n");
   }
   await lernaPostVersion();
-  const lockfilePath = await (0, import_find_up.default)(["pnpm-lock.yaml", "yarn.lock", "npm-shrinkwrap.json", "package-lock.json"]);
+  const lockfilePath = await (0, import_find_up2.default)(["pnpm-lock.yaml", "yarn.lock", "npm-shrinkwrap.json", "package-lock.json"]);
   if (lockfilePath != null) {
     context.changedFiles.push(path10.relative(context.rootDir, lockfilePath));
   } else {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Recent Changes
+
+- Use locally installed `lerna` binary even when `node_modules/.bin` is missing from `PATH`.
+
 ## `1.5.4`
 
 * Fixed `pnpm dlx` overriding local package versions when running dev deps

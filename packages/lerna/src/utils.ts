@@ -17,35 +17,35 @@
 import * as fs from "node:fs";
 import * as exec from "@actions/exec";
 import { utils } from "@octorelease/core";
+import findUp from "find-up";
 
 let usePnpm: boolean | undefined;
 async function npxCmd(binName: "lerna"): Promise<string> {
     usePnpm ??= await utils.commandExists("pnpm");
-    // pnpm doesn't have a direct npx equivalent so dlx always downloads and exec never does
-    return usePnpm ? `pnpm ${(await utils.commandExists(binName)) ? "exec" : "dlx"}` : "npx";
+    if (!usePnpm) return `npx ${binName}`;
+    // Workspace binaries may be available to pnpm exec even when absent from PATH.
+    const localBin = await findUp(`node_modules/.bin/${binName}`);
+    if (localBin || (await utils.commandExists(binName))) {
+        return `pnpm exec ${binName}`;
+    }
+    return `pnpm dlx ${binName}`;
 }
 
 export async function getLernaMajorVersion(): Promise<number> {
     // If using lerna lite, the version is "unknown" so this function will return NaN
-    const cmdOutput = await exec.getExecOutput(await npxCmd("lerna"), ["lerna", "--version"]);
+    const cmdOutput = await exec.getExecOutput(await npxCmd("lerna"), ["--version"]);
     return parseInt(cmdOutput.stdout.split(".", 1)[0]);
 }
 
 export async function lernaList(onlyChanged?: boolean): Promise<Record<string, any>[]> {
-    const cmdArgs = ["lerna"];
-    if (onlyChanged) {
-        cmdArgs.push("changed", "--include-merged-tags");
-    } else {
-        cmdArgs.push("list");
-    }
+    const cmdArgs = onlyChanged ? ["changed", "--include-merged-tags"] : ["list"];
     cmdArgs.push("--all", "--json", "--toposort");
-    const cmdOutput = await exec.getExecOutput("npx", cmdArgs, { ignoreReturnCode: onlyChanged });
+    const cmdOutput = await exec.getExecOutput(await npxCmd("lerna"), cmdArgs, { ignoreReturnCode: onlyChanged });
     return cmdOutput.exitCode === 0 ? JSON.parse(cmdOutput.stdout) : [];
 }
 
 export async function lernaVersion(newVersion: string): Promise<void> {
     await exec.exec(await npxCmd("lerna"), [
-        "lerna",
         "version",
         newVersion,
         "--exact",

@@ -1,5 +1,10 @@
 # Changelog
 
+## Recent Changes
+
+- Use locally installed `vsce` and `ovsx` binaries even when `node_modules/.bin` is missing from `PATH`.
+- Download `@vscode/vsce` if the `vsce` binary is unavailable rather than the deprecated `vsce` package.
+
 ## `1.5.4`
 
 * Fixed `pnpm dlx` overriding local package versions when running dev deps
