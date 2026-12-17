@@ -18,15 +18,9 @@ import * as fs from "node:fs";
 import * as exec from "@actions/exec";
 import { utils } from "@octorelease/core";
 
-let usePnpm: boolean;
+let usePnpm: boolean | undefined;
 async function npxCmd(binName: "lerna"): Promise<string> {
-    if (usePnpm == null) {
-        try {
-            usePnpm = (await exec.exec("pnpm", ["--version"], { silent: true })) === 0;
-        } catch {
-            usePnpm = false;
-        }
-    }
+    usePnpm ??= await utils.commandExists("pnpm");
     // pnpm doesn't have a direct npx equivalent so dlx always downloads and exec never does
     return usePnpm ? `pnpm ${(await utils.commandExists(binName)) ? "exec" : "dlx"}` : "npx";
 }

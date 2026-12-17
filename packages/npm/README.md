@@ -10,7 +10,7 @@
 |------|-------------|
 | `init` | Load version numbers from package.json and login to NPM registry. |
 | `version` | Bump the package version with npm CLI. |
-| `publish` | Pack the package and publish the new version to NPM registry. The tarball is created with `pnpm pack` when `pnpm-lock.yaml` exists in the release root, otherwise with `npm pack`. |
+| `publish` | Bundle a tarball and publish the new package version to NPM registry. |
 | `success` | Verify that new package version can be installed successfully. |
 
 ## Install

@@ -2,7 +2,7 @@
 
 ## `1.6.1`
 
-- Fixed `bundleDependencies` missing from the tarball in pnpm workspaces by packing with `pnpm pack` when `pnpm-lock.yaml` exists in the release root.
+- Fixed `bundleDependencies` missing from the tarball in pnpm workspaces by using `pnpm pack` when pnpm is available.
 
 ## `1.6.0`
 

@@ -20247,13 +20247,7 @@ function getExecOutput(commandLine, args, options) {
 var import_core = require("./core");
 var usePnpm;
 async function npxCmd(binName) {
-  if (usePnpm == null) {
-    try {
-      usePnpm = await exec("pnpm", ["--version"], { silent: true }) === 0;
-    } catch {
-      usePnpm = false;
-    }
-  }
+  usePnpm ??= await import_core.utils.commandExists("pnpm");
   return usePnpm ? `pnpm ${await import_core.utils.commandExists(binName) ? "exec" : "dlx"}` : "npx";
 }
 async function getLernaMajorVersion() {
