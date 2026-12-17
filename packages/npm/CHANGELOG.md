@@ -1,9 +1,12 @@
 # Changelog
 
-## `1.5.9`
+## `1.6.1`
+
+- Fixed `bundleDependencies` missing from the tarball in pnpm workspaces by packing with `pnpm pack` when `pnpm-lock.yaml` exists in the release root.
+
+## `1.6.0`
 
 - Added check for platform-specific native addons before publishing.
-- Fixed `bundleDependencies` missing from the tarball in pnpm workspaces by packing with `pnpm pack` when `pnpm-lock.yaml` exists in the release root.
 
 ## `1.0.2`
 
