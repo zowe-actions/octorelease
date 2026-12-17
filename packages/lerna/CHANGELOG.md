@@ -1,6 +1,6 @@
 # Changelog
 
-## Recent Changes
+## `1.6.1`
 
 - Use locally installed `lerna` binary even when `node_modules/.bin` is missing from `PATH`.
 

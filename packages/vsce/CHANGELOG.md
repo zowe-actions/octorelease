@@ -1,6 +1,6 @@
 # Changelog
 
-## Recent Changes
+## `1.6.1`
 
 - Use locally installed `vsce` and `ovsx` binaries even when `node_modules/.bin` is missing from `PATH`.
 - Download `@vscode/vsce` if the `vsce` binary is unavailable rather than the deprecated `vsce` package.
