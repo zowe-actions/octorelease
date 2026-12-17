@@ -51,7 +51,7 @@
     "cosmiconfig": "^7.0.0",
     "env-ci": "^5.4.0",
     "picomatch": "^4.0.7",
-    "semver": "^7.5.2"
+    "semver": "^7.8.6"
   },
   "devDependencies": {
     "@types/picomatch": "^4.0.3",
